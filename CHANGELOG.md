@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2 — 2026-12-21
+
+- Declare DSH 0.3 compatibility in `engines.dsh` (`^0.3.0-rc.4`), so DSH
+  0.3.0-rc.4 and later 0.3.x builds accept the bundle; DSH evaluates this
+  range instead of any `@deepseek-ai/dsh-*` peer ranges.
+- Refresh the package description to name the Settings → General entry and
+  both cleanup modes.
+
 ## 0.2.1 — 2026-11-02
 
 - Remove the sidebar footer entry. The plugin now has exactly one entry point: a row

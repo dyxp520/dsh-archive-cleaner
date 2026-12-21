@@ -88,6 +88,9 @@ dsh plugin add github:dongfangxy/dsh-archive-cleaner
 
 然后 `pnpm install --dir <profile>`，重启 DSH。
 
+本版本在 `package.json` 里声明 `engines.dsh: ^0.3.0-rc.4`，适用于
+DSH 0.3.0-rc.4 及之后的 0.3.x。
+
 ### 安全设计
 
 - **只认「已归档」的 id**：会话必须同时出现在 `archivedSessionIds` 里，否则跳过并说明原因；
@@ -183,6 +186,9 @@ The same string works in the app: **Settings → Plugins → Add plugin**.
 Do **not** copy the checkout into `node_modules`: the next `pnpm install` prunes it. For a local
 checkout declare a `link:` dependency in `<profile>/package.json` and run
 `pnpm install --dir <profile>`.
+
+This release declares `engines.dsh: ^0.3.0-rc.4` and supports DSH 0.3.0-rc.4
+and later 0.3.x builds.
 
 ### Safety
 

@@ -1,7 +1,7 @@
 {
   "name": "dsh-archive-cleaner",
-  "version": "0.2.1",
-  "description": "DeepSeek Harness bundle: list archived sessions from a Tools entry at the sidebar foot and move the selected ones to a quarantine folder.",
+  "version": "0.2.2",
+  "description": "DeepSeek Harness bundle: list archived sessions from a Settings -> General entry and move the selected ones to a quarantine folder or delete them.",
   "keywords": [
     "deepseek-harness",
     "dsh",
@@ -36,7 +36,8 @@
     "test": "node --test \"test/*.test.mjs\""
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22",
+    "dsh": "^0.3.0-rc.4"
   },
   "dsh": {
     "bundle": {
