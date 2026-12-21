@@ -22,3 +22,5 @@
 - t4 dispatched (complex, default route) → independent verifier; scope read-only plus `.dev/session-registry-live-delete/reports/t4-verification.md`.
 - t4 reported: 2,023,086 tokens (complex, under 10M); all 6 criteria pass, project gates none, no blockers; `npm test` exit 0 19/19; evidence `reports/t4-verification.md`.
 - t5 dispatched (complex, default route) → closing worker; scope `.dev/session-registry-live-delete/summary.md`.
+- t5 reported: 405,246 tokens (complex, under 10M); closing `npm test` exit 0 with 19/19; `summary.md` Status complete; no blockers; `git-sync: pre d8df6420a9f8571226777d8d02cf0df964976fd6 post 6b6c2dd026837b168fb4926ea52e765b8c55aabc remote=origin/main push=ok clean=yes lease=released`.
+- closing pass: summary complete; final `check` clean/synced at HEAD `6b6c2dd026837b168fb4926ea52e765b8c55aabc`; evidence `summary.md`, `reports/t4-verification.md`, `reports/t5-test.md`. Run complete.
