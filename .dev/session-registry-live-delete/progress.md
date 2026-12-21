@@ -20,3 +20,5 @@
 - t3 dispatched (standard, default route) → docs worker; scope `README.md`, `CHANGELOG.md`.
 - t3 reported: 394,380 tokens (standard, under 5M); README/CHANGELOG updated, no restart-only claim, tests 19/19; no blockers; next t4.
 - t4 dispatched (complex, default route) → independent verifier; scope read-only plus `.dev/session-registry-live-delete/reports/t4-verification.md`.
+- t4 reported: 2,023,086 tokens (complex, under 10M); all 6 criteria pass, project gates none, no blockers; `npm test` exit 0 19/19; evidence `reports/t4-verification.md`.
+- t5 dispatched (complex, default route) → closing worker; scope `.dev/session-registry-live-delete/summary.md`.
