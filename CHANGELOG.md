@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.4 — 2026-12-21
+
+- Fix: activating after a hot update from 0.2.2 or earlier no longer fails
+  with `webserver: duplicate exact route "/archive-cleaner/list"`. Those
+  releases registered routes without plugin ownership, so their routes remain
+  in the running Host. The plugin now reuses those compatible handlers until
+  the next DSH restart instead of failing activation; on a fresh start it
+  registers the current handlers with proper ownership.
+- Test: simulate stale routes from an older release and verify activation
+  succeeds; verify errors other than duplicate-route rejections still fail.
+
 ## 0.2.3 — 2026-12-21
 
 - Fix: own both WebServer route registrations through `ctx.effect`, so

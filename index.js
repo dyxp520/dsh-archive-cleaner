@@ -355,7 +355,34 @@ function readBody(request) {
   });
 }
 
-/** Register the two routes the footer dialog talks to. */
+/** True for the WebServer's duplicate-route rejection. */
+function isDuplicateRouteError(error) {
+  return /^webserver: duplicate (?:exact|prefix) route /.test(String(error?.message ?? error));
+}
+
+/**
+ * Register one route so that unloading the plugin releases it.
+ *
+ * Releases 0.2.2 and earlier registered these paths without tying them to the
+ * plugin scope. Those registrations survive an in-place update and make every
+ * subsequent activation fail with "duplicate exact route" until the Host
+ * process restarts. Since the old handlers serve the same URLs, keep the
+ * already-registered route for this process rather than leaving the whole
+ * plugin inactive; the next start installs the current handlers with proper
+ * ownership.
+ */
+function ownRoute(ctx, route, label) {
+  try {
+    ctx.effect(() => ctx.webServer.register(route), label);
+  } catch (error) {
+    if (!isDuplicateRouteError(error)) throw error;
+    ctx.logger?.warn?.(
+      `archive-cleaner: ${route.path} is still served by an earlier activation; keeping it until DSH restarts`,
+    );
+  }
+}
+
+/** Register the two routes the settings dialog talks to. */
 export function apply(ctx) {
   const home = resolveDshHome();
 
@@ -364,42 +391,42 @@ export function apply(ctx) {
   // update or plugin-manager reload) leaves the old routes behind and the next
   // activation fails with "duplicate exact route". Let the plugin scope own the
   // returned disposers so every re-activation starts from a clean route table.
-  ctx.effect(
-    () =>
-      ctx.webServer.register({
-        kind: 'exact',
-        path: '/archive-cleaner/list',
-        handler: (request, response) => {
-          try {
-            sendJson(response, 200, listArchivedSessions({ home }));
-          } catch (error) {
-            sendJson(response, 500, { ok: false, error: String(error?.message ?? error), sessions: [] });
-          }
-        },
-      }),
+  ownRoute(
+    ctx,
+    {
+      kind: 'exact',
+      path: '/archive-cleaner/list',
+      handler: (request, response) => {
+        try {
+          sendJson(response, 200, listArchivedSessions({ home }));
+        } catch (error) {
+          sendJson(response, 500, { ok: false, error: String(error?.message ?? error), sessions: [] });
+        }
+      },
+    },
     'archive-cleaner: list route',
   );
 
-  ctx.effect(
-    () =>
-      ctx.webServer.register({
-        kind: 'exact',
-        path: '/archive-cleaner/clean',
-        handler: async (request, response) => {
-          if (request.method !== 'POST') {
-            sendJson(response, 405, { ok: false, error: '只接受 POST' });
-            return;
-          }
-          try {
-            const body = await readBody(request);
-            const ids = Array.isArray(body?.ids) ? body.ids.slice(0, 500).map(String) : [];
-            const mode = body?.mode === 'purge' ? 'purge' : 'quarantine';
-            sendJson(response, 200, cleanArchivedSessions({ home, ids, mode }));
-          } catch (error) {
-            sendJson(response, 400, { ok: false, error: String(error?.message ?? error), moved: [] });
-          }
-        },
-      }),
+  ownRoute(
+    ctx,
+    {
+      kind: 'exact',
+      path: '/archive-cleaner/clean',
+      handler: async (request, response) => {
+        if (request.method !== 'POST') {
+          sendJson(response, 405, { ok: false, error: '只接受 POST' });
+          return;
+        }
+        try {
+          const body = await readBody(request);
+          const ids = Array.isArray(body?.ids) ? body.ids.slice(0, 500).map(String) : [];
+          const mode = body?.mode === 'purge' ? 'purge' : 'quarantine';
+          sendJson(response, 200, cleanArchivedSessions({ home, ids, mode }));
+        } catch (error) {
+          sendJson(response, 400, { ok: false, error: String(error?.message ?? error), moved: [] });
+        }
+      },
+    },
     'archive-cleaner: clean route',
   );
 }

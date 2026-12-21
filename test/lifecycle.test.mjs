@@ -38,6 +38,7 @@ function createScope() {
   };
   return {
     ctx,
+    webServer,
     routes,
     dispose() {
       for (const disposer of effects.splice(0).reverse()) disposer?.();
@@ -60,4 +61,38 @@ test('routes are released with the plugin scope and can be registered again', ()
   assert.doesNotThrow(() => apply(scope.ctx));
   assert.equal(scope.routes.size, 2);
   scope.dispose();
+});
+
+test('stale routes left by an older release do not block activation', () => {
+  const scope = createScope();
+  // Releases up to 0.2.2 registered routes without an effect, so those survive
+  // a hot reload. Mimic that state before the new release activates.
+  scope.routes.set('exact /archive-cleaner/list', {
+    kind: 'exact',
+    path: '/archive-cleaner/list',
+    handler: 'older-list-handler',
+  });
+  scope.routes.set('exact /archive-cleaner/clean', {
+    kind: 'exact',
+    path: '/archive-cleaner/clean',
+    handler: 'older-clean-handler',
+  });
+
+  assert.doesNotThrow(() => apply(scope.ctx));
+  // The old handlers remain in service until the next process start, and
+  // unloading this activation must not remove routes it does not own.
+  scope.dispose();
+  assert.deepEqual([...scope.routes.keys()].sort(), [
+    'exact /archive-cleaner/clean',
+    'exact /archive-cleaner/list',
+  ]);
+  assert.equal(scope.routes.get('exact /archive-cleaner/list').handler, 'older-list-handler');
+});
+
+test('only duplicate-route errors are tolerated', () => {
+  const scope = createScope();
+  scope.webServer.register = () => {
+    throw new Error('storage unavailable');
+  };
+  assert.throws(() => apply(scope.ctx), /storage unavailable/);
 });
