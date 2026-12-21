@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Fix: cleaning archived sessions now updates DSH's live `workspaceRegistry`
+  (`unarchiveSession`, `unpinSession`, and the owning workspace's
+  `detachSession`) instead of rewriting `workspace.json`, and emits
+  `api-session/removed` for each cleaned id so the current sidebar's session
+  list drops the row immediately without a DSH restart. Listing reads the live
+  registry too, so cleaned sessions no longer come back when DSH rewrites its
+  registry.
+- Test: cover live-registry listing and mutations, the immediate sidebar
+  removal notification, and skipped ids.
+
 ## 0.2.4 — 2026-12-21
 
 - Fix: activating after a hot update from 0.2.2 or earlier no longer fails

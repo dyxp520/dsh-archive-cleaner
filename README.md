@@ -41,7 +41,7 @@ $DSH_HOME/sessions/<工作区>/<session-id>/session.v4.jsonl.zstd
 | 勾选后点「下一步」 | 进入**确认页**：条数、合计大小、隔离目录，以及「直接删除文件」选项 |
 | 确认 | 所选会话被移到 `$DSH_HOME/.session-trash/<时间戳>/`，并在旁边写 `restore-map.json` |
 | 勾选「直接删除文件（不保留隔离区）」 | 同上，但目录被真正删除：没有隔离区、没有 restore-map，**不可恢复** |
-| 重启 DSH | 侧栏不再列出这些会话 |
+| 清理完成 | 当前侧栏立即移除这些会话，无需重启 DSH |
 
 ### 界面
 
@@ -62,9 +62,10 @@ $DSH_HOME/sessions/<工作区>/<session-id>/session.v4.jsonl.zstd
 | **隔离**（默认） | `rename()` 到 `.session-trash/<时间戳>/<id>`，写 `restore-map.json` 记录原路径与工作区 | 可以：把目录搬回 `restore-map.json` 里的路径，重启即可 |
 | **直接删除**（需在确认页显式勾选） | `rm -rf` 会话目录，只保留注册表裁剪 | 不可以 |
 
-两种模式都会把 id 从 `workspace.json` 的三处（`archivedSessionIds`、`pinnedSessionIds`、
-各工作区的 `sessionIds`）和 `session_projcache.json` 里剔除，改写前先存
-`*.bak-<时间戳>` 备份。
+两种模式都通过 DSH 的实时 `workspaceRegistry` 清理：对每个成功处理的 id 调用
+`unarchiveSession`、`unpinSession`，并从所属工作区 `detachSession`，然后发出
+`api-session/removed` 让当前侧栏的会话列表立即移除该行。插件不再直接读写
+`workspace.json`；`session_projcache.json` 只用于读取显示所需的创建时间与 cwd。
 
 ### 安装
 
@@ -93,11 +94,11 @@ DSH 0.3.0-rc.4 及之后的 0.3.x。
 
 ### 安全设计
 
-- **只认「已归档」的 id**：会话必须同时出现在 `archivedSessionIds` 里，否则跳过并说明原因；
+- **只认「已归档」的 id**：会话必须出现在实时 `workspaceRegistry` 的 `archivedSessionIds` 里，否则跳过并说明原因；
 - **客户端不传路径**：前端只发 id 与模式，目录由宿主自己解析；
 - **路径越界拒绝**：解析后的目录必须仍在 `$DSH_HOME/sessions/` 之内；
 - **未知模式直接拒绝**：`mode` 只接受 `quarantine` / `purge`，其他值在任何文件被碰之前返回错误；
-- **注册表改写前备份**：`workspace.json.bak-<时间戳>`、`session_projcache.json.bak-<时间戳>`；
+- **注册表只走实时 API**：清理通过 `workspaceRegistry` 的 `unarchiveSession` / `unpinSession` / `detachSession` 完成，不直接改写 `workspace.json`；
 - **只剩登记的空会话也可清**：磁盘上已无文件的已归档 id 会标成「磁盘上已不存在，选中只清登记」，
   选中后只删登记、不动文件——这正是手工清理留下的残留条目。
 
@@ -105,8 +106,7 @@ DSH 0.3.0-rc.4 及之后的 0.3.x。
 
 - 入口在 **设置 → 通用**，不在侧栏账号菜单里：那个菜单编译在
   `@deepseek-ai/dsh-client-ui-settings-account` 里，没有留给第三方的插槽；
-- 运行中清理的会话，要重启 DSH 后才会从侧栏消失（侧栏状态在宿主内存里）；
-- 插件直接读 profile 的 `workspace.json`；未来 DSH 若改变该文件结构，列表会变空而不是瞎猜；
+- `session_projcache.json` 只用于显示用的创建时间与 cwd；该缓存缺失时，列表仍来自实时注册表，这些字段留空；
 - Windows / macOS / Linux 通用，单元测试不依赖平台。
 
 ### 开发
@@ -115,7 +115,7 @@ DSH 0.3.0-rc.4 及之后的 0.3.x。
 npm test        # node --test "test/*.test.mjs"
 ```
 
-测试会在系统临时目录里搭一个假 profile，覆盖：列目录与统计、隔离、注册表裁剪、
+测试会在系统临时目录里搭一个假 profile，覆盖：列目录与统计、隔离、实时注册表清理与 `api-session/removed` 通知、
 直接删除、非法 id、路径穿越、空选择、空归档集。`client.js` 由宿主的模块加载器执行，
 可以 `require('react')`、`require('react-dom')`。
 
@@ -149,7 +149,7 @@ session taking 10.2 MB.
 | Select rows, click **Next** | A confirmation page repeats the count, the total size and the quarantine folder |
 | Confirm | Selected sessions move to `$DSH_HOME/.session-trash/<timestamp>/` with a `restore-map.json` |
 | Tick **Delete the files instead of quarantining them** | Same flow, but the directories are removed: no quarantine, no restore map, **irreversible** |
-| Restart DSH | The sidebar stops listing them |
+| Cleanup finishes | The current sidebar drops those rows immediately — no DSH restart needed |
 
 ### Screenshots
 
@@ -171,9 +171,11 @@ permanently*.
 | **Quarantine** (default) | `rename()` into `.session-trash/<timestamp>/<id>`, with a `restore-map.json` recording the original path and workspace | Yes — move the directory back and restart |
 | **Delete** (opt-in on the confirm page) | `rm -rf` the session directory; only the registry entries are pruned | No |
 
-Both modes prune the id from three places in `workspace.json` (`archivedSessionIds`,
-`pinnedSessionIds`, every workspace's `sessionIds`) and from `session_projcache.json`, writing a
-`*.bak-<timestamp>` copy of each file first.
+Both modes use DSH's live `workspaceRegistry`: for each successfully cleaned id the plugin calls
+`unarchiveSession` and `unpinSession`, detaches it from its owning workspace with
+`detachSession`, and emits `api-session/removed` so the current sidebar's session list drops the
+row immediately. The plugin no longer reads or writes `workspace.json`; `session_projcache.json`
+is read only for the creation time and cwd it displays.
 
 ### Install
 
@@ -192,11 +194,11 @@ and later 0.3.x builds.
 
 ### Safety
 
-- Only ids that the profile calls **archived** are actionable; anything else is skipped with a reason.
+- Only ids that the live `workspaceRegistry` calls **archived** are actionable; anything else is skipped with a reason.
 - The client sends ids and a mode, never a path — the host resolves every directory itself.
 - A resolved directory must still live under `$DSH_HOME/sessions/`, or it is refused.
 - `mode` accepts `quarantine` or `purge` only; an unknown value is rejected before any file is touched.
-- Registry rewrites are backed up as `*.bak-<timestamp>`.
+- Registry updates go through the live API only (`unarchiveSession`, `unpinSession`, `detachSession`); `workspace.json` is never edited directly.
 - Archived ids whose files are already gone are listed as *no longer on disk* and only lose their
   registry entry — the usual leftover after a manual cleanup.
 
@@ -204,9 +206,9 @@ and later 0.3.x builds.
 
 - The entry lives in **Settings → General**, not the sidebar account menu: that menu is compiled
   into `@deepseek-ai/dsh-client-ui-settings-account` and exposes no slot.
-- Sessions cleaned while DSH runs disappear from the sidebar after a restart.
-- The plugin reads the profile registry directly; if a future DSH changes `workspace.json`, the
-  list comes back empty rather than guessing.
+- Archived ids and workspace membership come from the live `workspaceRegistry`;
+  `session_projcache.json` only supplies the displayed creation time and cwd, which stay empty
+  when the cache is missing.
 - Windows, macOS and Linux; the unit tests are platform independent.
 
 ### Development
@@ -216,7 +218,7 @@ npm test        # node --test "test/*.test.mjs"
 ```
 
 The tests build a throwaway profile under the OS temp directory and cover listing,
-quarantine, registry pruning, purge, malformed ids, path traversal, empty selection and an
+quarantine, live-registry cleanup and `api-session/removed` notification, purge, malformed ids, path traversal, empty selection and an
 empty archive set. `client.js` runs under the host module loader and may `require('react')`
 and `require('react-dom')`.
 
