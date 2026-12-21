@@ -16,3 +16,5 @@
 - t1 report valid, under budget, information gap (declared evidence suffix `.log` is ignored). Same worker to continue after this epoch with non-ignored `.md` evidence paths; no replacement.
 - t1 environment baseline reported: 1,065,926 tokens (standard, under 5M); `npm test` exit 0 with 14/14; installed DSH 0.3.0-rc.4; no blockers. Evidence: `env.md`, `reports/t1-env-test.md`.
 - t2 dispatched (complex, default route) → develop worker; scope `index.js`, `client.js` if needed, `test/`; t3 docs remains separate.
+- t2 reported: 7,482,686 tokens (complex, under 10M); `npm test` exit 0 with 19/19; live-registry mutation/listing and `api-session/removed` notification implemented; no blockers; next t3.
+- t3 dispatched (standard, default route) → docs worker; scope `README.md`, `CHANGELOG.md`.
