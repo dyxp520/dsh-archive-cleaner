@@ -18,3 +18,5 @@
 - t2 dispatched (complex, default route) → develop worker; scope `index.js`, `client.js` if needed, `test/`; t3 docs remains separate.
 - t2 reported: 7,482,686 tokens (complex, under 10M); `npm test` exit 0 with 19/19; live-registry mutation/listing and `api-session/removed` notification implemented; no blockers; next t3.
 - t3 dispatched (standard, default route) → docs worker; scope `README.md`, `CHANGELOG.md`.
+- t3 reported: 394,380 tokens (standard, under 5M); README/CHANGELOG updated, no restart-only claim, tests 19/19; no blockers; next t4.
+- t4 dispatched (complex, default route) → independent verifier; scope read-only plus `.dev/session-registry-live-delete/reports/t4-verification.md`.
