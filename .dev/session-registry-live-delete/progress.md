@@ -14,3 +14,5 @@
 - t1 dispatched (standard, default route) → environment worker.
 - t1 gate-blocked report: `git-sync: pre blocked: evidence path .dev/session-registry-live-delete/reports/t1-env-test.log is ignored by .gitignore:2:*.log; audit evidence must be committable; lease=none`; no lease, no task files; tokens 72466.
 - t1 report valid, under budget, information gap (declared evidence suffix `.log` is ignored). Same worker to continue after this epoch with non-ignored `.md` evidence paths; no replacement.
+- t1 environment baseline reported: 1,065,926 tokens (standard, under 5M); `npm test` exit 0 with 14/14; installed DSH 0.3.0-rc.4; no blockers. Evidence: `env.md`, `reports/t1-env-test.md`.
+- t2 dispatched (complex, default route) → develop worker; scope `index.js`, `client.js` if needed, `test/`; t3 docs remains separate.
