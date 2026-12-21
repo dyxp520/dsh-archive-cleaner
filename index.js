@@ -4,22 +4,21 @@
  * Archiving a conversation in DSH only hides it: the session log stays on disk
  * forever and the sidebar keeps no way to remove it. This plugin lists those
  * archived sessions and moves the selected ones into a quarantine folder
- * (`$DSH_HOME/.session-trash/<stamp>/`), then drops their ids from the profile
- * registry so they stop being listed.
+ * (`$DSH_HOME/.session-trash/<stamp>/`), then removes their ids through the
+ * live `workspaceRegistry` and tells the client session list to drop the rows.
  *
  * The Client half renders the footer action; every mutation happens here, in the
  * host process, because only the host knows where the profile actually lives.
  */
 
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 
-export const inject = ['webServer'];
+export const inject = ['webServer', 'workspaceRegistry'];
 
 const SESSION_ID = /^session-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TRASH_DIR = '.session-trash';
-const REGISTRY = ['storages', 'workspace.json'];
 const PROJ_CACHE = ['storages', 'session_projcache.json'];
 
 /** The harness home this process uses: `$DSH_HOME`, else `~/.dsh`. */
@@ -37,18 +36,18 @@ function readJson(file, fallback = null) {
   }
 }
 
-/** Write JSON atomically, keeping one timestamped backup of the previous bytes. */
-function writeJsonWithBackup(file, value, stamp) {
-  const backup = `${file}.bak-${stamp}`;
-  try {
-    copyFileSync(file, backup);
-  } catch {
-    // A missing original needs no backup; the write below creates it.
-  }
-  const temporary = `${file}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
-  renameSync(temporary, file);
-  return backup;
+/**
+ * Snapshot the live workspace registry. Archive and pin membership are owned by
+ * DSH's in-memory registry; the profile's `workspace.json` is only one of its
+ * persistence backends and must never be read or written by this plugin.
+ */
+function liveRegistry(registry) {
+  if (registry === null || registry === undefined) return null;
+  return {
+    archived: Array.isArray(registry.archivedSessionIds) ? [...registry.archivedSessionIds] : [],
+    pinned: new Set(Array.isArray(registry.pinnedSessionIds) ? registry.pinnedSessionIds : []),
+    workspaces: typeof registry.list === 'function' ? registry.list() : [],
+  };
 }
 
 /** Total bytes of a directory tree; unreadable entries count as zero. */
@@ -107,27 +106,26 @@ function sessionDirectories(home) {
 /**
  * Describe every archived session of this profile.
  *
- * Only ids the registry calls archived are reported: a session directory on disk
- * that the profile never archived is not this plugin's business.
+ * Only ids the live registry calls archived are reported: a session directory on
+ * disk that the profile never archived is not this plugin's business. Workspace
+ * membership and pins also come from the live registry.
  */
-export function listArchivedSessions({ home = resolveDshHome(), now = Date.now() } = {}) {
-  const registryFile = join(home, ...REGISTRY);
-  const registry = readJson(registryFile);
-  if (registry === null) {
-    return { ok: false, error: `找不到 profile 注册表：${registryFile}`, home, sessions: [] };
+export function listArchivedSessions({ home = resolveDshHome(), now = Date.now(), registry } = {}) {
+  const live = liveRegistry(registry);
+  if (live === null) {
+    return { ok: false, error: '实时 workspaceRegistry 不可用', home, sessions: [] };
   }
-  const archived = Array.isArray(registry.global?.archivedSessionIds)
-    ? registry.global.archivedSessionIds
-    : [];
-  const pinned = new Set(Array.isArray(registry.global?.pinnedSessionIds) ? registry.global.pinnedSessionIds : []);
+  const archived = live.archived;
+  const pinned = live.pinned;
 
   const workspaceOf = new Map();
-  const workspaces = registry.tables?.workspaces ?? {};
-  for (const [workspaceId, workspace] of Object.entries(workspaces)) {
-    const label = workspace?.path || workspace?.title || workspaceId;
+  for (const workspace of live.workspaces) {
+    const label = workspace?.path || workspace?.title || workspace?.id || '';
     for (const sessionId of workspace?.sessionIds ?? []) workspaceOf.set(sessionId, label);
   }
 
+  // The projection cache is display metadata only (createdAt/cwd). Archive
+  // membership and workspace labels above always come from the live registry.
   const identityOf = new Map();
   const cache = readJson(join(home, ...PROJ_CACHE));
   for (const [sessionId, row] of Object.entries(cache?.tables?.sessions ?? {})) {
@@ -165,11 +163,10 @@ export function listArchivedSessions({ home = resolveDshHome(), now = Date.now()
 }
 
 /** Keep only ids that are archived, and resolve their directory when it exists. */
-function selectTargets(home, ids) {
+function selectTargets(home, ids, archivedIds) {
   const wanted = new Set(ids);
   const onDisk = sessionDirectories(home);
-  const registry = readJson(join(home, ...REGISTRY));
-  const archived = new Set(registry?.global?.archivedSessionIds ?? []);
+  const archived = new Set(archivedIds);
   const targets = [];
   const skipped = [];
   for (const id of wanted) {
@@ -196,23 +193,40 @@ function selectTargets(home, ids) {
 }
 
 /**
- * Remove the given archived sessions and prune the registry entries that would
- * otherwise keep listing them.
+ * Remove the given archived sessions from disk and from the live workspace
+ * registry, then notify the client session list about every cleaned id.
  *
  * `mode: 'quarantine'` (the default) moves each directory into
  * `.session-trash/<stamp>/` and writes a `restore-map.json`, so nothing is lost.
  * `mode: 'purge'` deletes the directories outright; the caller asked for that and
  * the response reports the bytes that will not come back.
+ *
+ * The file operations are unchanged. Each id whose files were successfully
+ * removed (or that only had a stale registry entry) is then unarchived, unpinned,
+ * detached from its owning workspace, and announced with `notify(id)`. An id
+ * that was skipped or whose registry update failed is neither detached nor
+ * announced, so the sidebar keeps showing it for a retry.
  */
-export function cleanArchivedSessions({ home = resolveDshHome(), ids = [], now = Date.now(), mode = 'quarantine' } = {}) {
+export async function cleanArchivedSessions({
+  home = resolveDshHome(),
+  ids = [],
+  now = Date.now(),
+  mode = 'quarantine',
+  registry,
+  notify = () => {},
+} = {}) {
   if (mode !== 'quarantine' && mode !== 'purge') {
     return { ok: false, error: `未知的清理模式：${mode}`, mode, moved: [], deleted: [], pruned: [], skipped: [] };
   }
   if (!Array.isArray(ids) || ids.length === 0) {
     return { ok: false, error: '没有选中任何会话', mode, moved: [], deleted: [], pruned: [], skipped: [] };
   }
+  const live = liveRegistry(registry);
+  if (live === null) {
+    return { ok: false, error: '实时 workspaceRegistry 不可用', mode, moved: [], deleted: [], pruned: [], skipped: [] };
+  }
   const stamp = new Date(now).toISOString().replace(/[-:]/g, '').replace(/\..+$/, '');
-  const { targets, skipped } = selectTargets(home, ids);
+  const { targets, skipped } = selectTargets(home, ids, live.archived);
   if (targets.length === 0) {
     return {
       ok: false,
@@ -276,36 +290,23 @@ export function cleanArchivedSessions({ home = resolveDshHome(), ids = [], now =
     };
   }
 
-  const movedIds = new Set([...moved, ...deleted].map((row) => row.id).concat(pruneOnly));
-  const backups = [];
-  const registryFile = join(home, ...REGISTRY);
-  const registry = readJson(registryFile);
-  if (registry !== null) {
-    if (Array.isArray(registry.global?.archivedSessionIds)) {
-      registry.global.archivedSessionIds = registry.global.archivedSessionIds.filter((id) => !movedIds.has(id));
-    }
-    if (Array.isArray(registry.global?.pinnedSessionIds)) {
-      registry.global.pinnedSessionIds = registry.global.pinnedSessionIds.filter((id) => !movedIds.has(id));
-    }
-    for (const workspace of Object.values(registry.tables?.workspaces ?? {})) {
-      if (Array.isArray(workspace?.sessionIds)) {
-        workspace.sessionIds = workspace.sessionIds.filter((id) => !movedIds.has(id));
+  const cleanedIds = [...new Set([...moved, ...deleted].map((row) => row.id).concat(pruneOnly))];
+  for (const id of cleanedIds) {
+    try {
+      await registry.unarchiveSession(id);
+      await registry.unpinSession(id);
+      for (const workspace of registry.list()) {
+        if (workspace.sessionIds.includes(id)) await workspace.detachSession(id);
       }
+    } catch (error) {
+      skipped.push({ id, reason: `registry-failed: ${error?.code ?? error?.message ?? error}` });
+      continue;
     }
-    backups.push(writeJsonWithBackup(registryFile, registry, stamp));
-  }
-
-  const cacheFile = join(home, ...PROJ_CACHE);
-  const cache = readJson(cacheFile);
-  if (cache !== null) {
-    let changed = false;
-    for (const id of movedIds) {
-      if (cache.tables?.sessions && id in cache.tables.sessions) {
-        delete cache.tables.sessions[id];
-        changed = true;
-      }
+    try {
+      await notify(id);
+    } catch (error) {
+      skipped.push({ id, reason: `notify-failed: ${error?.code ?? error?.message ?? error}` });
     }
-    if (changed) backups.push(writeJsonWithBackup(cacheFile, cache, stamp));
   }
 
   return {
@@ -316,7 +317,6 @@ export function cleanArchivedSessions({ home = resolveDshHome(), ids = [], now =
     pruned: pruneOnly,
     skipped,
     trashDir: moved.length > 0 ? trashDir : null,
-    backups,
     bytesFreed:
       moved.reduce((sum, row) => sum + directoryBytes(row.to), 0) +
       deleted.reduce((sum, row) => sum + row.bytes, 0),
@@ -385,6 +385,13 @@ function ownRoute(ctx, route, label) {
 /** Register the two routes the settings dialog talks to. */
 export function apply(ctx) {
   const home = resolveDshHome();
+  const registry = ctx.workspaceRegistry;
+  // The client session-list layer subscribes to `api-session/removed`
+  // (`dsh-api-session-controller` client index) and the Host forwards that event
+  // through `dsh-api-remotes`; emitting it drops the cleaned row without restart.
+  const notify = (id) => {
+    ctx.emit('api-session/removed', id);
+  };
 
   // WebServer routes live for as long as their registration is owned. Without
   // `ctx.effect`, unloading and re-activating the plugin (for example after an
@@ -398,7 +405,7 @@ export function apply(ctx) {
       path: '/archive-cleaner/list',
       handler: (request, response) => {
         try {
-          sendJson(response, 200, listArchivedSessions({ home }));
+          sendJson(response, 200, listArchivedSessions({ home, registry }));
         } catch (error) {
           sendJson(response, 500, { ok: false, error: String(error?.message ?? error), sessions: [] });
         }
@@ -421,7 +428,7 @@ export function apply(ctx) {
           const body = await readBody(request);
           const ids = Array.isArray(body?.ids) ? body.ids.slice(0, 500).map(String) : [];
           const mode = body?.mode === 'purge' ? 'purge' : 'quarantine';
-          sendJson(response, 200, cleanArchivedSessions({ home, ids, mode }));
+          sendJson(response, 200, await cleanArchivedSessions({ home, ids, mode, registry, notify }));
         } catch (error) {
           sendJson(response, 400, { ok: false, error: String(error?.message ?? error), moved: [] });
         }

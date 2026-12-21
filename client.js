@@ -43,7 +43,7 @@ window.__ModuleLoader__.load({
       unit: '个会话',
       skippedWord: '跳过',
       entriesDropped: '条空登记',
-      restartHint: '重启 DSH 后侧栏不再列出。',
+      restartHint: '无需重启 DSH。',
       loadFailed: '读取失败',
       cleanFailed: '清理失败',
     };
@@ -85,7 +85,7 @@ window.__ModuleLoader__.load({
       unit: 'session(s)',
       skippedWord: 'skipped',
       entriesDropped: 'stale entrie(s)',
-      restartHint: 'Restart DSH to drop them from the sidebar.',
+      restartHint: 'No DSH restart needed.',
       loadFailed: 'Could not read the list',
       cleanFailed: 'Cleanup failed',
     };
