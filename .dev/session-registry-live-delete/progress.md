@@ -12,3 +12,5 @@
 - Captain spec/plan commit pushed: `git-sync: pre cb9b0c743e4a63a02eabb514c9f2064bcc7e4cbd post a61fe8d33e39a1748b21fe1e803a5eecec756845 remote=origin/main push=ok clean=yes lease=released`.
 - Gate 2 settled: clean/synced at `a61fe8d33e39a1748b21fe1e803a5eecec756845`; state directory not ignored; no project protected paths; push mandatory.
 - t1 dispatched (standard, default route) → environment worker.
+- t1 gate-blocked report: `git-sync: pre blocked: evidence path .dev/session-registry-live-delete/reports/t1-env-test.log is ignored by .gitignore:2:*.log; audit evidence must be committable; lease=none`; no lease, no task files; tokens 72466.
+- t1 report valid, under budget, information gap (declared evidence suffix `.log` is ignored). Same worker to continue after this epoch with non-ignored `.md` evidence paths; no replacement.
