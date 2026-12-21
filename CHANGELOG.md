@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.3 — 2026-12-21
+
+- Fix: own both WebServer route registrations through `ctx.effect`, so
+  unloading and re-activating the plugin releases the old routes instead of
+  failing the next activation with
+  `webserver: duplicate exact route "/archive-cleaner/list"`.
+- Test: dispose and re-register the plugin against one fake WebServer and prove
+  a second activation does not collide with the first.
+
 ## 0.2.2 — 2026-12-21
 
 - Declare DSH 0.3 compatibility in `engines.dsh` (`^0.3.0-rc.4`), so DSH
