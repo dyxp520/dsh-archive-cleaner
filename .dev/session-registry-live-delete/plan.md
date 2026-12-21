@@ -21,7 +21,7 @@
 - Tag/release/publish/install/reinstall/deploy: held absent explicit authorization.
 
 ## Gate 2 decisions
-- Git gate result: pending captain state epoch post (pre obtained; clean tree, remote ref verified).
+- Git gate result: clean and synced; remote ref verified at `a61fe8d33e39a1748b21fe1e803a5eecec756845` (captain spec/plan commit).
 - Dirty work: checkpointed and pushed by the gate; no untouched pre-existing dirt policy.
 - State/evidence ignore status: `.dev/session-registry-live-delete/` is not ignored; commit included.
 - Inherited project decisions: none; no project documents.

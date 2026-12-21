@@ -8,3 +8,7 @@
 - Assumption: live GUI smoke test out of scope; unit tests plus installed-DSH source compatibility evidence — `(derived — prompt silent; conservative assumption)`.
 - Assumption: cleaned rows must drop from the sidebar without DSH restart via the narrowest supported host/client path — `(derived — prompt silent; conservative assumption)`.
 - Captain state epoch opened with `pre`; lease held through `post`; local HEAD `cb9b0c743e4a63a02eabb514c9f2064bcc7e4cbd`.
+- Gate 1 (spec/plan) settled; gate 3 tiers recorded: t1 standard, t2 complex, t3 standard, t4 complex, t5 complex.
+- Captain spec/plan commit pushed: `git-sync: pre cb9b0c743e4a63a02eabb514c9f2064bcc7e4cbd post a61fe8d33e39a1748b21fe1e803a5eecec756845 remote=origin/main push=ok clean=yes lease=released`.
+- Gate 2 settled: clean/synced at `a61fe8d33e39a1748b21fe1e803a5eecec756845`; state directory not ignored; no project protected paths; push mandatory.
+- t1 dispatched (standard, default route) → environment worker.
